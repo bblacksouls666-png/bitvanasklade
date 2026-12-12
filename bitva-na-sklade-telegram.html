@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Битва на Складе — 2D Файтинг</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: #0d1117;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 100%;
+    max-width: 960px;
+    aspect-ratio: 16 / 9;
+    background: #161b22;
+    border: 3px solid #30363d;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #ui-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .screen {
+    position: absolute;
+    inset: 0;
+    background: rgba(13, 17, 23, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    pointer-events: auto;
+    z-index: 10;
+  }
+  .hidden { display: none !important; }
+  h1 {
+    font-size: clamp(22px, 4vw, 40px);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: #f0883e;
+    text-shadow: 0 4px 12px rgba(240, 136, 62, 0.4);
+    margin-bottom: 8px;
+    text-align: center;
+  }
+  .subtitle {
+    color: #8b949e;
+    font-size: clamp(12px, 1.8vw, 16px);
+    margin-bottom: 20px;
+    text-align: center;
+  }
+  .char-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    width: 100%;
+    max-width: 820px;
+    margin-bottom: 20px;
+  }
+  .char-card {
+    background: #21262d;
+    border: 2px solid #30363d;
+    border-radius: 10px;
+    padding: 12px 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s, background 0.15s;
+  }
+  .char-card:hover {
+    transform: translateY(-4px);
+    border-color: #f0883e;
+    background: #282e37;
+  }
+  .char-card .avatar {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 8px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    font-weight: bold;
+    border: 2px solid rgba(255,255,255,0.2);
+  }
+  .char-card h3 {
+    font-size: clamp(14px, 2vw, 18px);
+    margin-bottom: 4px;
+    color: #fff;
+  }
+  .char-card p {
+    font-size: clamp(10px, 1.3vw, 12px);
+    color: #8b949e;
+    line-height: 1.3;
+  }
+  .controls-hint {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: clamp(11px, 1.4vw, 13px);
+    color: #c9d1d9;
+    text-align: center;
+    max-width: 700px;
+  }
+  .controls-hint b { color: #f0883e; }
+
+  /* HUD */
+  #hud {
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+  }
+  .hud-side {
+    flex: 1;
+    max-width: 38%;
+  }
+  .hud-name {
+    font-weight: 800;
+    font-size: clamp(14px, 2vw, 20px);
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+    text-shadow: 0 2px 4px #000;
+  }
+  .hud-side.right { text-align: right; }
+  .bar-bg {
+    width: 100%;
+    height: 16px;
+    background: rgba(0,0,0,0.65);
+    border: 2px solid #fff;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .hp-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #2ea043, #56d364);
+    transition: width 0.12s ease-out;
+  }
+  .hp-fill.enemy {
+    background: linear-gradient(90deg, #da3633, #ff7b72);
+    float: right;
+  }
+  .ult-bg {
+    width: 75%;
+    height: 8px;
+    background: rgba(0,0,0,0.65);
+    border: 1px solid rgba(255,255,255,0.5);
+    border-radius: 4px;
+    margin-top: 5px;
+    overflow: hidden;
+  }
+  .hud-side.right .ult-bg { margin-left: auto; }
+  .ult-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #388bfd, #a371f7);
+    transition: width 0.15s;
+  }
+  .ult-fill.ready {
+    background: linear-gradient(90deg, #f0883e, #ffd33d);
+    box-shadow: 0 0 10px #ffd33d;
+  }
+  .hud-center {
+    text-align: center;
+    background: rgba(13,17,23,0.8);
+    border: 1px solid #30363d;
+    padding: 6px 14px;
+    border-radius: 8px;
+  }
+  .money-badge {
+    color: #3fb950;
+    font-weight: 800;
+    font-size: clamp(13px, 1.8vw, 17px);
+  }
+  .stage-badge {
+    color: #8b949e;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+
+  /* Touch controls for mobile */
+  #touch-controls {
+    display: none;
+    padding: 12px 16px;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: auto;
+  }
+  @media (pointer: coarse), (max-width: 768px) {
+    #touch-controls { display: flex; }
+  }
+  .touch-group { display: flex; gap: 8px; }
+  .t-btn {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.16);
+    border: 2px solid rgba(255,255,255,0.35);
+    color: #fff;
+    font-weight: bold;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+  }
+  .t-btn { touch-action: none; -webkit-tap-highlight-color: transparent; }
+  .t-btn:active { background: rgba(240,136,62,0.5); transform: scale(0.94); }
+  .t-btn.ult { border-color: #ffd33d; color: #ffd33d; }
+
+  .btn-primary {
+    background: #238636;
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-top: 14px;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .btn-primary:hover { background: #2ea043; transform: scale(1.03); }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+  <div id="ui-overlay">
+    <div id="hud" class="hidden">
+      <div class="hud-side">
+        <div class="hud-name" id="p1-name">ЖЕНЁК</div>
+        <div class="bar-bg"><div class="hp-fill" id="p1-hp"></div></div>
+        <div class="ult-bg"><div class="ult-fill" id="p1-ult"></div></div>
+      </div>
+      <div class="hud-center">
+        <div class="stage-badge" id="stage-label">РАУНД 1</div>
+        <div class="money-badge" id="money-label">0 ₽</div>
+      </div>
+      <div class="hud-side right">
+        <div class="hud-name" id="p2-name">АЛЬФИЯ</div>
+        <div class="bar-bg"><div class="hp-fill enemy" id="p2-hp"></div></div>
+        <div class="ult-bg"><div class="ult-fill" id="p2-ult"></div></div>
+      </div>
+    </div>
+
+    <div id="touch-controls" class="hidden">
+      <div class="touch-group">
+        <div class="t-btn" data-key="ArrowLeft">◀</div>
+        <div class="t-btn" data-key="ArrowRight">▶</div>
+        <div class="t-btn" data-key="ArrowUp">▲</div>
+      </div>
+      <div class="touch-group">
+        <div class="t-btn" data-key="KeyJ">УДАР</div>
+        <div class="t-btn" data-key="KeyK">СПЕЦ</div>
+        <div class="t-btn ult" data-key="KeyL">УЛЬТА</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Character Selection Screen -->
+  <div id="select-screen" class="screen">
+    <h1>Битва на Складе</h1>
+    <div class="subtitle">Выберите бойца для ночной смены (награда: 3000 ₽)</div>
+    <div class="char-grid">
+      <div class="char-card" onclick="startGame('zhenek')">
+        <div class="avatar" style="background:#3d1e24;">🧢</div>
+        <h3>ЖЕНЁК</h3>
+        <p>Худощавый парень в капюшоне. Кидается таблетками.</p>
+      </div>
+      <div class="char-card" onclick="startGame('sanek')">
+        <div class="avatar" style="background:#1f2937;">🥊</div>
+        <h3>САНЁК</h3>
+        <p>Тёмные волосы на пробор. Боксёрская стойка и серии ударов.</p>
+      </div>
+      <div class="char-card" onclick="startGame('airat')">
+        <div class="avatar" style="background:#373026;">〰️</div>
+        <h3>АЙРАТ</h3>
+        <p>Светлые волосы, пирсинг. Атакует волнами вибрации.</p>
+      </div>
+      <div class="char-card" onclick="startGame('alfiya')">
+        <div class="avatar" style="background:#4a2545;">🔊</div>
+        <h3>АЛЬФИЯ</h3>
+        <p>Крупная блондинка с колонкой. Бьёт звуком и припевом.</p>
+      </div>
+    </div>
+    <div class="controls-hint">
+      <b>A / D</b> или <b>◀ / ▶</b> — движение &nbsp;|&nbsp; <b>W / ▲</b> — прыжок &nbsp;|&nbsp;
+      <b>J / Z</b> — удар &nbsp;|&nbsp; <b>K / X</b> — спецприём &nbsp;|&nbsp; <b>L / C</b> — ульта (стретч-плёнка)
+    </div>
+  </div>
+
+  <!-- End / Result Screen -->
+  <div id="end-screen" class="screen hidden">
+    <h1 id="end-title">СМЕНА ЗАКРЫТА!</h1>
+    <div class="subtitle" id="end-subtitle">+3000 рублей (смена)</div>
+    <button class="btn-primary" onclick="returnToMenu()">Выбрать другого бойца</button>
+  </div>
+</div>
+
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+// Telegram Mini App initialization; the game also remains playable in a browser.
+if (window.Telegram && window.Telegram.WebApp) {
+  window.Telegram.WebApp.ready();
+  window.Telegram.WebApp.expand();
+}
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const GROUND_Y = 465;
+let totalMoney = 0;
+
+const FIGHTERS = {
+  zhenek: {
+    id: 'zhenek',
+    name: 'ЖЕНЁК',
+    introQuote: 'Домой хочу',
+    color: '#21262d',
+    shirtColor: '#8b1e24',
+    hairColor: '#1b1411',
+    skinColor: '#f3c6a5',
+    width: 56,
+    height: 122,
+    speed: 5.2,
+    maxHp: 100,
+    specialType: 'pills'
+  },
+  sanek: {
+    id: 'sanek',
+    name: 'САНЁК',
+    introQuote: 'Да похуй',
+    color: '#161b22',
+    shirtColor: '#161b22',
+    hairColor: '#1f1916',
+    skinColor: '#eec09f',
+    width: 60,
+    height: 126,
+    speed: 5.0,
+    maxHp: 110,
+    specialType: 'boxing'
+  },
+  airat: {
+    id: 'airat',
+    name: 'АЙРАТ',
+    introQuote: 'Бипки чо такое',
+    color: '#c8bfb2',
+    shirtColor: '#c8bfb2',
+    hairColor: '#e6c875',
+    skinColor: '#f5cbb0',
+    width: 60,
+    height: 124,
+    speed: 5.1,
+    maxHp: 105,
+    specialType: 'vibe'
+  },
+  alfiya: {
+    id: 'alfiya',
+    name: 'АЛЬФИЯ',
+    introQuote: 'Верните ролик',
+    color: '#d63384',
+    shirtColor: '#d63384',
+    hairColor: '#f7d547',
+    skinColor: '#f6cbb2',
+    width: 88,
+    height: 132,
+    speed: 3.7,
+    maxHp: 130,
+    specialType: 'music'
+  },
+  boss: {
+    id: 'boss',
+    name: 'ХОЗЯИН',
+    introQuote: 'НЕ ДОПЛАЧУ',
+    loseQuote: 'НА КАРТУ ДОКИНУ',
+    color: '#1c2128',
+    shirtColor: '#f0f6fc',
+    hairColor: '#141414',
+    skinColor: '#e5b899',
+    width: 68,
+    height: 136,
+    speed: 4.6,
+    maxHp: 160,
+    specialType: 'money'
+  }
+};
+
+let gameState = 'menu'; // menu, intro, fight, ult_cutscene, boss_cutscene, victory_cutscene, end
+let stateTimer = 0;
+let stage = 1; // 1 = vs Alfiya (or rival), 2 = vs Boss
+let player = null;
+let enemy = null;
+let projectiles = [];
+let particles = [];
+let floatingTexts = [];
+let rokhlya = null;
+let screenShake = 0;
+let cameraZoom = { scale: 1, x: 480, y: 270 };
+
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+document.querySelectorAll('.t-btn').forEach(btn => {
+  const k = btn.dataset.key;
+  const press = e => {
+    e.preventDefault();
+    keys[k] = true;
+    if (btn.setPointerCapture && e.pointerId !== undefined) {
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+  };
+  const release = e => {
+    if (e) e.preventDefault();
+    keys[k] = false;
+  };
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+});
+window.addEventListener('blur', () => {
+  Object.keys(keys).forEach(k => { keys[k] = false; });
+});
+
+function createFighter(templateId, x, facing) {
+  const t = FIGHTERS[templateId];
+  return {
+    ...t,
+    x,
+    y: GROUND_Y,
+    vx: 0,
+    vy: 0,
+    facing,
+    hp: t.maxHp,
+    ult: 0,
+    state: 'idle', // idle, walk, jump, punch, special, hurt, wrapped
+    stateTime: 0,
+    cooldown: 0,
+    wrappedTimer: 0,
+    animFrame: 0,
+    hasRokhlya: false,
+    quote: '',
+    quoteTimer: 0
+  };
+}
+
+function startGame(charId) {
+  document.getElementById('select-screen').classList.add('hidden');
+  document.getElementById('end-screen').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('touch-controls').classList.remove('hidden');
+
+  stage = 1;
+  const rivalId = (charId === 'alfiya') ? 'zhenek' : 'alfiya';
+  player = createFighter(charId, 220, 1);
+  enemy = createFighter(rivalId, 740, -1);
+
+  setupRound();
+}
+
+function setupRound() {
+  projectiles = [];
+  particles = [];
+  floatingTexts = [];
+  cameraZoom = { scale: 1, x: 480, y: 270 };
+  rokhlya = { active: true, x: 480, y: GROUND_Y, used: false };
+
+  document.getElementById('p1-name').textContent = player.name;
+  document.getElementById('p2-name').textContent = enemy.name;
+  document.getElementById('stage-label').textContent = stage === 1 ? 'СМЕНА: РАУНД 1' : 'БОСС СКЛАДА';
+  updateHud();
+
+  if (stage === 1) {
+    gameState = 'intro';
+    stateTimer = 180;
+    player.quote = player.introQuote;
+    player.quoteTimer = 85;
+  } else {
+    gameState = 'boss_cutscene';
+    stateTimer = 190;
+    enemy.y = -150;
+    enemy.quote = enemy.introQuote;
+    enemy.quoteTimer = 150;
+  }
+}
+
+function returnToMenu() {
+  gameState = 'menu';
+  document.getElementById('end-screen').classList.add('hidden');
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('touch-controls').classList.add('hidden');
+  document.getElementById('select-screen').classList.remove('hidden');
+}
+
+function updateHud() {
+  if (!player || !enemy) return;
+  document.getElementById('p1-hp').style.width = Math.max(0, (player.hp / player.maxHp) * 100) + '%';
+  document.getElementById('p2-hp').style.width = Math.max(0, (enemy.hp / enemy.maxHp) * 100) + '%';
+  const p1UltEl = document.getElementById('p1-ult');
+  p1UltEl.style.width = Math.min(100, player.ult) + '%';
+  p1UltEl.classList.toggle('ready', player.ult >= 100);
+
+  const p2UltEl = document.getElementById('p2-ult');
+  p2UltEl.style.width = Math.min(100, enemy.ult) + '%';
+  p2UltEl.classList.toggle('ready', enemy.ult >= 100);
+
+  document.getElementById('money-label').textContent = totalMoney + ' ₽';
+}
+
+function addFloatingText(text, x, y, color = '#ffd33d', size = 18) {
+  floatingTexts.push({ text, x, y, vy: -1.3, life: 65, color, size });
+}
+
+function spawnHitParticles(x, y, color, count = 12) {
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 2 + Math.random() * 5;
+    particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 1,
+      life: 25 + Math.random() * 15,
+      color,
+      size: 3 + Math.random() * 4
+    });
+  }
+}
+
+function triggerUlt(attacker, target) {
+  attacker.ult = 0;
+  gameState = 'ult_cutscene';
+  stateTimer = 110;
+  ultData = { attacker, target, angle: 0 };
+  screenShake = 12;
+  updateHud();
+}
+let ultData = null;
+
+function dealDamage(attacker, target, amount, knockbackX = 6) {
+  if (target.state === 'hurt' && target.stateTime > 8) return;
+  target.hp = Math.max(0, target.hp - amount);
+  target.state = 'hurt';
+  target.stateTime = 14;
+  target.vx = attacker.facing * knockbackX;
+  target.vy = -3;
+  attacker.ult = Math.min(100, attacker.ult + amount * 1.4);
+  target.ult = Math.min(100, target.ult + amount * 0.7);
+  screenShake = 6;
+  spawnHitParticles(target.x, target.y - target.height * 0.55, '#ff7b72', 14);
+  updateHud();
+}
+
+function performPunch(fighter, target) {
+  if (fighter.cooldown > 0 || fighter.wrappedTimer > 0) return;
+  fighter.state = 'punch';
+  fighter.stateTime = 16;
+  fighter.cooldown = 22;
+
+  // Rokhlya one-hit ram bonus
+  if (fighter.hasRokhlya) {
+    fighter.hasRokhlya = false;
+    fighter.vx = fighter.facing * 16;
+    addFloatingText('ТАРАН РОХЛЕЙ!', fighter.x, fighter.y - 130, '#f0883e', 20);
+    if (Math.abs(fighter.x - target.x) < 170) {
+      dealDamage(fighter, target, 28, 14);
+    }
+    return;
+  }
+
+  const reach = fighter.specialType === 'boxing' ? 105 : 88;
+  const dmg = fighter.specialType === 'boxing' ? 15 : 11;
+  if (Math.abs(fighter.x - target.x) < reach && Math.abs(fighter.y - target.y) < 60) {
+    dealDamage(fighter, target, dmg, 7);
+    if (fighter.specialType === 'boxing') {
+      addFloatingText('ДЖЕБ-КРОСС!', target.x, target.y - 120, '#58a6ff', 15);
+    }
+  }
+}
+
+function performSpecial(fighter, target) {
+  if (fighter.cooldown > 0 || fighter.wrappedTimer > 0) return;
+  fighter.state = 'special';
+  fighter.stateTime = 22;
+  fighter.cooldown = 42;
+
+  if (fighter.specialType === 'pills') {
+    for (let i = 0; i < 2; i++) {
+      projectiles.push({
+        type: 'pill',
+        owner: fighter,
+        x: fighter.x + fighter.facing * 30,
+        y: fighter.y - 75 - i * 16,
+        vx: fighter.facing * (9 + i * 1.5),
+        vy: -1.5 + i,
+        dmg: 9,
+        life: 70
+      });
+    }
+  } else if (fighter.specialType === 'boxing') {
+    fighter.vx = fighter.facing * 13;
+    if (Math.abs(fighter.x - target.x) < 130) {
+      dealDamage(fighter, target, 19, 11);
+      addFloatingText('АППЕРКОТ!', target.x, target.y - 130, '#79c0ff', 18);
+    }
+  } else if (fighter.specialType === 'vibe') {
+    projectiles.push({
+      type: 'vibe',
+      owner: fighter,
+      x: fighter.x + fighter.facing * 35,
+      y: fighter.y - 68,
+      vx: fighter.facing * 8.5,
+      vy: 0,
+      dmg: 16,
+      radius: 26,
+      life: 65
+    });
+  } else if (fighter.specialType === 'music') {
+    projectiles.push({
+      type: 'note',
+      owner: fighter,
+      x: fighter.x + fighter.facing * 42,
+      y: fighter.y - 75,
+      vx: fighter.facing * 7.5,
+      vy: 0,
+      dmg: 16,
+      life: 75
+    });
+    addFloatingText('«Ты не бойся ночи, ведь я рядом!»', fighter.x, fighter.y - 145, '#ff7b72', 15);
+  } else if (fighter.specialType === 'money') {
+    for (let i = -1; i <= 1; i++) {
+      projectiles.push({
+        type: 'cash',
+        owner: fighter,
+        x: fighter.x + fighter.facing * 35,
+        y: fighter.y - 80,
+        vx: fighter.facing * 8.5,
+        vy: i * 1.8,
+        dmg: 12,
+        life: 80
+      });
+    }
+  }
+}
+
+function updateFighterPhysics(f) {
+  f.animFrame += 0.15;
+  if (f.cooldown > 0) f.cooldown--;
+  if (f.quoteTimer > 0) f.quoteTimer--;
+  if (f.wrappedTimer > 0) {
+    f.wrappedTimer--;
+    f.vx *= 0.8;
+    return;
+  }
+  if (f.stateTime > 0) {
+    f.stateTime--;
+    if (f.stateTime === 0) f.state = 'idle';
+  }
+
+  f.x += f.vx;
+  f.y += f.vy;
+  f.vx *= 0.82;
+
+  if (f.y < GROUND_Y) {
+    f.vy += 0.78;
+  } else {
+    f.y = GROUND_Y;
+    f.vy = 0;
+  }
+
+  f.x = Math.max(55, Math.min(905, f.x));
+
+  // Pick up Rokhlya
+  if (rokhlya && rokhlya.active && !rokhlya.used && Math.abs(f.x - rokhlya.x) < 45 && f.y >= GROUND_Y - 10) {
+    rokhlya.used = true;
+    rokhlya.active = false;
+    f.hasRokhlya = true;
+    addFloatingText('РОХЛЯ НА 1 УДАР!', f.x, f.y - 125, '#f0883e', 16);
+  }
+}
+
+function updateAI() {
+  if (enemy.wrappedTimer > 0 || enemy.state === 'hurt') return;
+  const dist = player.x - enemy.x;
+  enemy.facing = dist >= 0 ? 1 : -1;
+
+  if (enemy.ult >= 100 && Math.abs(dist) < 260) {
+    triggerUlt(enemy, player);
+    return;
+  }
+
+  if (Math.abs(dist) > 95) {
+    enemy.vx = enemy.facing * (enemy.speed * 0.78);
+    if (enemy.state === 'idle') enemy.state = 'walk';
+  } else {
+    if (Math.random() < 0.05) performPunch(enemy, player);
+  }
+
+  if (Math.random() < 0.025 && Math.abs(dist) > 140) {
+    performSpecial(enemy, player);
+  }
+  if (Math.random() < 0.012 && enemy.y >= GROUND_Y) {
+    enemy.vy = -14;
+  }
+}
+
+function update() {
+  if (screenShake > 0) screenShake--;
+
+  floatingTexts.forEach(ft => {
+    ft.y += ft.vy;
+    ft.life--;
+  });
+  floatingTexts = floatingTexts.filter(ft => ft.life > 0);
+
+  particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.25;
+    p.life--;
+  });
+  particles = particles.filter(p => p.life > 0);
+
+  if (gameState === 'intro') {
+    stateTimer--;
+    if (stateTimer === 95) {
+      enemy.quote = enemy.introQuote;
+      enemy.quoteTimer = 85;
+    }
+    if (stateTimer <= 0) {
+      gameState = 'fight';
+      addFloatingText('В БОЙ!', 480, 220, '#f0883e', 36);
+    }
+    return;
+  }
+
+  if (gameState === 'boss_cutscene') {
+    stateTimer--;
+    if (enemy.y < GROUND_Y) {
+      enemy.y += 16;
+      if (enemy.y >= GROUND_Y) {
+        enemy.y = GROUND_Y;
+        screenShake = 18;
+        spawnHitParticles(enemy.x, GROUND_Y, '#ffd33d', 25);
+        // Boss throws money bills at player during entrance
+        for (let i = 0; i < 14; i++) {
+          projectiles.push({
+            type: 'cash',
+            owner: enemy,
+            x: enemy.x - 20,
+            y: GROUND_Y - 70 - Math.random() * 50,
+            vx: -6 - Math.random() * 6,
+            vy: -3 + Math.random() * 5,
+            dmg: 3,
+            life: 75
+          });
+        }
+      }
+    }
+    cameraZoom.scale = 1.18;
+    cameraZoom.x = enemy.x;
+    cameraZoom.y = GROUND_Y - 80;
+
+    if (stateTimer <= 0) {
+      cameraZoom = { scale: 1, x: 480, y: 270 };
+      gameState = 'fight';
+      addFloatingText('БОСС: ХОЗЯИН!', 480, 200, '#ff7b72', 32);
+    }
+    return;
+  }
+
+  if (gameState === 'ult_cutscene') {
+    stateTimer--;
+    ultData.angle += 0.38;
+    const { attacker, target } = ultData;
+    attacker.x = target.x + Math.cos(ultData.angle) * 75;
+    attacker.y = target.y - Math.abs(Math.sin(ultData.angle)) * 25;
+    attacker.facing = attacker.x < target.x ? 1 : -1;
+
+    if (stateTimer % 5 === 0) {
+      spawnHitParticles(target.x, target.y - 65, 'rgba(200, 235, 255, 0.9)', 6);
+    }
+
+    if (stateTimer <= 0) {
+      attacker.x = target.x - target.facing * 70;
+      attacker.y = GROUND_Y;
+      target.wrappedTimer = 95;
+      dealDamage(attacker, target, 32, 12);
+      addFloatingText('ЗАМОТАН В СТРЕТЧ-ПЛЁНКУ!', target.x, target.y - 140, '#79c0ff', 18);
+      gameState = 'fight';
+    }
+    return;
+  }
+
+  if (gameState === 'victory_cutscene') {
+    stateTimer--;
+    cameraZoom.scale += (1.35 - cameraZoom.scale) * 0.06;
+    cameraZoom.x += (player.x - cameraZoom.x) * 0.08;
+    cameraZoom.y += ((player.y - 75) - cameraZoom.y) * 0.08;
+
+    if (stateTimer <= 0) {
+      totalMoney += 3000;
+      updateHud();
+      if (stage === 1) {
+        stage = 2;
+        player.hp = player.maxHp;
+        player.x = 220;
+        player.facing = 1;
+        enemy = createFighter('boss', 730, -1);
+        setupRound();
+      } else {
+        gameState = 'end';
+        document.getElementById('end-title').textContent = 'СМЕНА ОПЛАЧЕНА!';
+        document.getElementById('end-subtitle').textContent = `Босс повержен! Заработано: ${totalMoney} ₽ (3000 рублей смена)`;
+        document.getElementById('end-screen').classList.remove('hidden');
+      }
+    }
+    return;
+  }
+
+  if (gameState !== 'fight') return;
+
+  // Player controls
+  if (player.wrappedTimer <= 0 && player.state !== 'hurt') {
+    let moving = false;
+    if (keys['ArrowLeft'] || keys['KeyA']) {
+      player.vx = -player.speed;
+      player.facing = -1;
+      moving = true;
+    }
+    if (keys['ArrowRight'] || keys['KeyD']) {
+      player.vx = player.speed;
+      player.facing = 1;
+      moving = true;
+    }
+    if ((keys['ArrowUp'] || keys['KeyW'] || keys['Space']) && player.y >= GROUND_Y) {
+      player.vy = -15.5;
+    }
+    if (moving && player.state === 'idle' && player.y >= GROUND_Y) {
+      player.state = 'walk';
+    }
+    if (keys['KeyJ'] || keys['KeyZ']) performPunch(player, enemy);
+    if (keys['KeyK'] || keys['KeyX']) performSpecial(player, enemy);
+    if ((keys['KeyL'] || keys['KeyC']) && player.ult >= 100) triggerUlt(player, enemy);
+  }
+
+  updateAI();
+  updateFighterPhysics(player);
+  updateFighterPhysics(enemy);
+
+  // Projectiles
+  projectiles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life--;
+    const target = (p.owner === player) ? enemy : player;
+    if (Math.abs(p.x - target.x) < 38 && Math.abs(p.y - (target.y - 65)) < 55) {
+      dealDamage(p.owner, target, p.dmg, 5);
+      p.life = 0;
+    }
+  });
+  projectiles = projectiles.filter(p => p.life > 0);
+
+  // Check round outcome
+  if (enemy.hp <= 0) {
+    if (enemy.id === 'boss') {
+      enemy.quote = enemy.loseQuote;
+      enemy.quoteTimer = 140;
+    }
+    gameState = 'victory_cutscene';
+    stateTimer = 175;
+    addFloatingText('3000 РУБЛЕЙ СМЕНА!', 480, 180, '#56d364', 32);
+  } else if (player.hp <= 0) {
+    gameState = 'end';
+    document.getElementById('end-title').textContent = 'СМЕНА ПРОВАЛЕНА';
+    document.getElementById('end-subtitle').textContent = 'Попробуйте снова выйти на склад';
+    document.getElementById('end-screen').classList.remove('hidden');
+  }
+}
+
+function drawWarehouse() {
+  // Back wall
+  const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  grad.addColorStop(0, '#12161f');
+  grad.addColorStop(1, '#1e2430');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 960, GROUND_Y);
+
+  // Ceiling lamps
+  for (let lx = 160; lx <= 800; lx += 320) {
+    ctx.fillStyle = '#30363d';
+    ctx.fillRect(lx - 40, 18, 80, 10);
+    const beam = ctx.createRadialGradient(lx, 28, 10, lx, 220, 240);
+    beam.addColorStop(0, 'rgba(255, 235, 180, 0.16)');
+    beam.addColorStop(1, 'rgba(255, 235, 180, 0)');
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(lx - 35, 28);
+    ctx.lineTo(lx + 35, 28);
+    ctx.lineTo(lx + 190, GROUND_Y);
+    ctx.lineTo(lx - 190, GROUND_Y);
+    ctx.fill();
+  }
+
+  // Warehouse racks
+  [70, 680].forEach(rx => {
+    ctx.fillStyle = '#1f4e8c';
+    ctx.fillRect(rx, 110, 12, GROUND_Y - 110);
+    ctx.fillRect(rx + 190, 110, 12, GROUND_Y - 110);
+    for (let sy = 170; sy <= 370; sy += 100) {
+      ctx.fillStyle = '#d96b27';
+      ctx.fillRect(rx, sy, 202, 10);
+      // Boxes
+      ctx.fillStyle = '#9e6b3b';
+      ctx.fillRect(rx + 20, sy - 54, 68, 54);
+      ctx.strokeStyle = '#6e4723';
+      ctx.strokeRect(rx + 20, sy - 54, 68, 54);
+
+      ctx.fillStyle = '#b57d47';
+      ctx.fillRect(rx + 105, sy - 46, 75, 46);
+      ctx.strokeRect(rx + 105, sy - 46, 75, 46);
+    }
+  });
+
+  // Loading gate center
+  ctx.fillStyle = '#262c36';
+  ctx.fillRect(360, 130, 240, GROUND_Y - 130);
+  ctx.strokeStyle = '#3b4351';
+  for (let gy = 155; gy < GROUND_Y; gy += 28) {
+    ctx.beginPath();
+    ctx.moveTo(360, gy);
+    ctx.lineTo(600, gy);
+    ctx.stroke();
+  }
+
+  // Concrete floor
+  ctx.fillStyle = '#2b313c';
+  ctx.fillRect(0, GROUND_Y, 960, 540 - GROUND_Y);
+  // Yellow safety stripe
+  ctx.fillStyle = '#d29922';
+  ctx.fillRect(0, GROUND_Y, 960, 6);
+}
+
+function drawRokhlyaItem(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Forks
+  ctx.fillStyle = '#f0883e';
+  ctx.fillRect(-36, -10, 56, 7);
+  // Handle column
+  ctx.fillRect(16, -58, 7, 52);
+  ctx.fillStyle = '#161b22';
+  ctx.fillRect(10, -64, 18, 8);
+  // Wheels
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(-28, -4, 5, 0, Math.PI * 2);
+  ctx.arc(18, -6, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFighter(f) {
+  ctx.save();
+  ctx.translate(f.x, f.y);
+
+  // Shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, f.width * 0.55, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (f.hasRokhlya) {
+    drawRokhlyaItem(f.facing * 8, 0);
+  }
+
+  ctx.scale(f.facing, 1);
+
+  const bob = (f.state === 'walk') ? Math.sin(f.animFrame * 2) * 4 : Math.sin(f.animFrame) * 1.5;
+  const isAlfiya = f.id === 'alfiya';
+  const isBoss = f.id === 'boss';
+  const torsoW = isAlfiya ? 54 : (isBoss ? 40 : 32);
+
+  // Legs
+  ctx.fillStyle = isBoss ? '#1c2128' : '#1f242d';
+  const legSwing = (f.state === 'walk') ? Math.sin(f.animFrame * 2) * 10 : 0;
+  ctx.fillRect(-13 + legSwing, -44, 10, 44);
+  ctx.fillRect(3 - legSwing, -44, 10, 44);
+
+  // Torso
+  ctx.fillStyle = f.color;
+  ctx.beginPath();
+  ctx.roundRect(-torsoW / 2, -96 + bob, torsoW, 54, 8);
+  ctx.fill();
+
+  // Character outfit details
+  if (f.id === 'zhenek') {
+    // Dark red inner shirt & hood
+    ctx.fillStyle = f.shirtColor;
+    ctx.fillRect(-6, -94 + bob, 12, 46);
+  } else if (f.id === 'boss') {
+    // White shirt + tie
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(-8, -96 + bob);
+    ctx.lineTo(8, -96 + bob);
+    ctx.lineTo(0, -68 + bob);
+    ctx.fill();
+    ctx.fillStyle = '#8b1e24';
+    ctx.fillRect(-2, -92 + bob, 4, 24);
+  }
+
+  // Head
+  ctx.fillStyle = f.skinColor;
+  ctx.beginPath();
+  ctx.arc(0, -112 + bob, 17, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Hair & Distinctive Features
+  if (f.id === 'zhenek') {
+    // Hood + dark strands
+    ctx.fillStyle = '#161b22';
+    ctx.beginPath();
+    ctx.arc(-2, -113 + bob, 20, Math.PI * 0.65, Math.PI * 2.15);
+    ctx.fill();
+    ctx.fillStyle = f.hairColor;
+    ctx.fillRect(4, -124 + bob, 10, 8);
+  } else if (f.id === 'sanek') {
+    // Middle-part dark hair
+    ctx.fillStyle = f.hairColor;
+    ctx.beginPath();
+    ctx.arc(0, -116 + bob, 18, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(-17, -118 + bob, 7, 16);
+    ctx.fillRect(10, -118 + bob, 7, 14);
+  } else if (f.id === 'airat') {
+    // Messy blond hair + grin
+    ctx.fillStyle = f.hairColor;
+    ctx.beginPath();
+    ctx.arc(0, -118 + bob, 19, Math.PI * 0.9, Math.PI * 2.1);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(6, -106 + bob, 6, 0.1, Math.PI - 0.2);
+    ctx.stroke();
+  } else if (isAlfiya) {
+    // Long blonde hair
+    ctx.fillStyle = f.hairColor;
+    ctx.beginPath();
+    ctx.arc(-2, -114 + bob, 20, Math.PI * 0.7, Math.PI * 2.2);
+    ctx.fill();
+    ctx.fillRect(-21, -114 + bob, 14, 42);
+  } else if (isBoss) {
+    // Short dark hair + neat beard
+    ctx.fillStyle = f.hairColor;
+    ctx.beginPath();
+    ctx.arc(0, -116 + bob, 17, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(2, -108 + bob, 14, 0.15, Math.PI - 0.15);
+    ctx.fill();
+  }
+
+  // Eyes
+  ctx.fillStyle = '#111';
+  ctx.fillRect(6, -115 + bob, 4, 4);
+
+  // Arms & Punch animation
+  const punchExt = (f.state === 'punch') ? 28 : 0;
+  ctx.fillStyle = f.color;
+  ctx.fillRect(4, -88 + bob, 18 + punchExt, 11);
+
+  if (f.specialType === 'boxing') {
+    // Boxing gloves
+    ctx.fillStyle = '#da3633';
+    ctx.beginPath();
+    ctx.arc(24 + punchExt, -82 + bob, 9, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (isAlfiya) {
+    // Boombox speaker in hand
+    ctx.fillStyle = '#161b22';
+    ctx.fillRect(16 + punchExt, -84 + bob, 24, 32);
+    ctx.strokeStyle = '#58a6ff';
+    ctx.strokeRect(16 + punchExt, -84 + bob, 24, 32);
+    ctx.fillStyle = '#f0883e';
+    ctx.beginPath();
+    ctx.arc(28 + punchExt, -66 + bob, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Stretch film cocoon if wrapped
+  if (f.wrappedTimer > 0) {
+    ctx.fillStyle = 'rgba(180, 230, 255, 0.45)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-torsoW * 0.7, -105, torsoW * 1.4, 98, 16);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  // Speech bubble (no floating HP bars above head!)
+  if (f.quoteTimer > 0 && f.quote) {
+    ctx.save();
+    ctx.font = 'bold 15px sans-serif';
+    const textW = ctx.measureText(f.quote).width;
+    const boxW = textW + 24;
+    const bx = Math.max(10, Math.min(950 - boxW, f.x - boxW / 2));
+    const by = f.y - f.height - 46;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, 32, 8);
+    ctx.fill();
+
+    ctx.fillStyle = '#0d1117';
+    ctx.textAlign = 'center';
+    ctx.fillText(f.quote, bx + boxW / 2, by + 21);
+    ctx.restore();
+  }
+}
+
+function drawVictoryCutsceneOverlay() {
+  if (gameState !== 'victory_cutscene') return;
+
+  if (player.id === 'zhenek') {
+    // Two girls in skirts and blouses walking beside Zhenek
+    [-46, 46].forEach((offset, idx) => {
+      const gx = player.x + offset;
+      const gy = player.y;
+      // Skirt
+      ctx.fillStyle = idx === 0 ? '#1f6feb' : '#8957e5';
+      ctx.beginPath();
+      ctx.moveTo(gx - 12, gy - 50);
+      ctx.lineTo(gx + 12, gy - 50);
+      ctx.lineTo(gx + 18, gy - 22);
+      ctx.lineTo(gx - 18, gy - 22);
+      ctx.fill();
+      // Blouse
+      ctx.fillStyle = '#f0f6fc';
+      ctx.fillRect(gx - 11, gy - 82, 22, 32);
+      // Head & Hair
+      ctx.fillStyle = '#f5cbb0';
+      ctx.beginPath();
+      ctx.arc(gx, gy - 96, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = idx === 0 ? '#3b2314' : '#d29922';
+      ctx.beginPath();
+      ctx.arc(gx, gy - 98, 14, Math.PI * 0.8, Math.PI * 2.2);
+      ctx.fill();
+    });
+    addCutsceneCaption('Девушки уводят Женька со смены домой');
+  } else if (player.id === 'sanek') {
+    // Beer bottle in hand
+    ctx.fillStyle = '#2ea043';
+    ctx.fillRect(player.x + player.facing * 18, player.y - 118, 10, 26);
+    ctx.fillStyle = '#ffd33d';
+    ctx.fillRect(player.x + player.facing * 20, player.y - 124, 6, 6);
+    addCutsceneCaption('Санёк открывает холодное пиво после смены');
+  } else if (player.id === 'airat') {
+    // Phone bank notification popup
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = 'rgba(22, 27, 34, 0.95)';
+    ctx.strokeStyle = '#3fb950';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(310, 85, 340, 68, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#3fb950';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('💳 Пополнение карты: +3 000,00 ₽', 330, 114);
+    ctx.fillStyle = '#c9d1d9';
+    ctx.font = '13px sans-serif';
+    ctx.fillText('Перевод от: ХОЗЯИН (Оплата смены)', 330, 136);
+    ctx.restore();
+    addCutsceneCaption('Айрату пришло уведомление о пополнении карты');
+  } else {
+    addCutsceneCaption('Альфия забирает гонорар за смену!');
+  }
+}
+
+function addCutsceneCaption(text) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+  ctx.fillRect(0, 488, 960, 52);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, 480, 520);
+  ctx.restore();
+}
+
+function draw() {
+  ctx.save();
+
+  if (screenShake > 0) {
+    ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+  }
+
+  if (cameraZoom.scale !== 1) {
+    ctx.translate(480, 270);
+    ctx.scale(cameraZoom.scale, cameraZoom.scale);
+    ctx.translate(-cameraZoom.x, -cameraZoom.y);
+  }
+
+  drawWarehouse();
+
+  if (rokhlya && rokhlya.active) {
+    drawRokhlyaItem(rokhlya.x, rokhlya.y);
+  }
+
+  if (player && enemy) {
+    drawFighter(enemy);
+    drawFighter(player);
+  }
+
+  // Projectiles
+  projectiles.forEach(p => {
+    if (p.type === 'pill') {
+      ctx.fillStyle = '#58a6ff';
+      ctx.beginPath();
+      ctx.roundRect(p.x - 8, p.y - 4, 16, 8, 4);
+      ctx.fill();
+    } else if (p.type === 'vibe') {
+      ctx.strokeStyle = '#ffd33d';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 18, -0.8, 0.8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(p.x - 8, p.y, 12, -0.8, 0.8);
+      ctx.stroke();
+    } else if (p.type === 'note') {
+      ctx.fillStyle = '#ff7b72';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('♪', p.x, p.y);
+    } else if (p.type === 'cash') {
+      ctx.fillStyle = '#3fb950';
+      ctx.fillRect(p.x - 10, p.y - 6, 20, 12);
+      ctx.strokeStyle = '#1b4721';
+      ctx.strokeRect(p.x - 10, p.y - 6, 20, 12);
+    }
+  });
+
+  // Particles
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, p.size, p.size);
+  });
+
+  // Floating texts
+  floatingTexts.forEach(ft => {
+    ctx.fillStyle = ft.color;
+    ctx.font = `bold ${ft.size}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(ft.text, ft.x, ft.y);
+  });
+
+  // Anime ult overlay
+  if (gameState === 'ult_cutscene') {
+    ctx.fillStyle = 'rgba(10, 15, 30, 0.45)';
+    ctx.fillRect(0, 0, 960, 540);
+    ctx.fillStyle = '#ffd33d';
+    ctx.font = 'italic bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('СУПЕРПРИЁМ: СТРЕТЧ-КОКОН!', 480, 140);
+  }
+
+  drawVictoryCutsceneOverlay();
+  ctx.restore();
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
